@@ -50,6 +50,30 @@ void EmergencySymbolizeAddr(const char* tag, void* addr) {
     Log::Emergency("%s fault at 0x%p (sym-locked)\n", tag, addr);
 }
 
+uintptr_t ContextProgramCounter(const CONTEXT& ctx) {
+#if defined(_M_X64)
+    return static_cast<uintptr_t>(ctx.Rip);
+#else
+    return static_cast<uintptr_t>(ctx.Eip);
+#endif
+}
+
+uintptr_t ContextFramePointer(const CONTEXT& ctx) {
+#if defined(_M_X64)
+    return static_cast<uintptr_t>(ctx.Rbp);
+#else
+    return static_cast<uintptr_t>(ctx.Ebp);
+#endif
+}
+
+uintptr_t ContextStackPointer(const CONTEXT& ctx) {
+#if defined(_M_X64)
+    return static_cast<uintptr_t>(ctx.Rsp);
+#else
+    return static_cast<uintptr_t>(ctx.Esp);
+#endif
+}
+
 void EmergencyWalkFaultingStack(const char* tag, CONTEXT* ctx_in) {
     if (!ctx_in) return;
     std::unique_lock<std::mutex> lk(g_dbghelp_mutex, std::try_to_lock);
@@ -61,9 +85,9 @@ void EmergencyWalkFaultingStack(const char* tag, CONTEXT* ctx_in) {
 
     CONTEXT ctx = *ctx_in;
     STACKFRAME64 sf{};
-    sf.AddrPC.Offset    = ctx.Eip; sf.AddrPC.Mode    = AddrModeFlat;
-    sf.AddrFrame.Offset = ctx.Ebp; sf.AddrFrame.Mode = AddrModeFlat;
-    sf.AddrStack.Offset = ctx.Esp; sf.AddrStack.Mode = AddrModeFlat;
+    sf.AddrPC.Offset    = ContextProgramCounter(ctx); sf.AddrPC.Mode    = AddrModeFlat;
+    sf.AddrFrame.Offset = ContextFramePointer(ctx);   sf.AddrFrame.Mode = AddrModeFlat;
+    sf.AddrStack.Offset = ContextStackPointer(ctx);   sf.AddrStack.Mode = AddrModeFlat;
 
     HANDLE proc = GetCurrentProcess();
     HANDLE thr  = GetCurrentThread();
@@ -71,7 +95,13 @@ void EmergencyWalkFaultingStack(const char* tag, CONTEXT* ctx_in) {
     char sym_buf[sizeof(SYMBOL_INFO) + 256];
     SYMBOL_INFO* sym = (SYMBOL_INFO*)sym_buf;
     for (int i = 0; i < 40; ++i) {
-        if (!StackWalk64(IMAGE_FILE_MACHINE_I386, proc, thr, &sf, &ctx, NULL,
+        if (!StackWalk64(
+#if defined(_M_X64)
+                         IMAGE_FILE_MACHINE_AMD64,
+#else
+                         IMAGE_FILE_MACHINE_I386,
+#endif
+                         proc, thr, &sf, &ctx, NULL,
                          SymFunctionTableAccess64, SymGetModuleBase64, NULL))
             break;
         if (sf.AddrPC.Offset == 0) break;
@@ -113,8 +143,10 @@ LONG WINAPI CerfTopLevelExceptionFilter(EXCEPTION_POINTERS* ep) {
     }
     if (ep && ep->ContextRecord) {
         CONTEXT* c = ep->ContextRecord;
-        Log::Emergency("[UNHANDLED] EIP=0x%p ESP=0x%p EBP=0x%p tid=%lu\n",
-                       (void*)c->Eip, (void*)c->Esp, (void*)c->Ebp,
+        Log::Emergency("[UNHANDLED] PC=0x%p SP=0x%p FP=0x%p tid=%lu\n",
+                       (void*)ContextProgramCounter(*c),
+                       (void*)ContextStackPointer(*c),
+                       (void*)ContextFramePointer(*c),
                        (unsigned long)GetCurrentThreadId());
     }
     Log::EmergencyDumpAllThreadStacks();
@@ -199,14 +231,18 @@ void CrashDumpOtherThreads() {
             CONTEXT ctx{};
             ctx.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
             if (GetThreadContext(th, &ctx)) {
-                Log::Emergency("--- tid=%lu  EIP=0x%p  ESP=0x%p  EBP=0x%p\n",
-                               (unsigned long)te.th32ThreadID,
-                               (void*)ctx.Eip, (void*)ctx.Esp, (void*)ctx.Ebp);
-                if (ctx.Esp && !IsBadReadPtr((const void*)ctx.Esp, 16 * 4)) {
-                    unsigned __int32* sp = (unsigned __int32*)ctx.Esp;
-                    for (int i = 0; i < 16; i++) {
-                        Log::Emergency("     [sp+%02X] 0x%08X\n",
-                                       i * 4, sp[i]);
+                 const uintptr_t stack_pointer = ContextStackPointer(ctx);
+                 Log::Emergency("--- tid=%lu  PC=0x%p  SP=0x%p  FP=0x%p\n",
+                                (unsigned long)te.th32ThreadID,
+                                (void*)ContextProgramCounter(ctx),
+                                (void*)stack_pointer,
+                                (void*)ContextFramePointer(ctx));
+                 if (stack_pointer && !IsBadReadPtr((const void*)stack_pointer, 16 * sizeof(uintptr_t))) {
+                     const uintptr_t* sp = (const uintptr_t*)stack_pointer;
+                     for (int i = 0; i < 16; i++) {
+                         Log::Emergency("     [sp+%02X] 0x%p\n",
+                                        i * static_cast<int>(sizeof(uintptr_t)),
+                                        (void*)sp[i]);
                     }
                 }
             }

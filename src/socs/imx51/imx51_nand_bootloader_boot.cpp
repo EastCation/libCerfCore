@@ -103,7 +103,7 @@ private:
         auto& store = emu_.Get<Imx51NandStore>();
         auto& mem   = emu_.Get<EmulatedMemory>();
         std::array<uint8_t, kNfcRamSize> buf{};
-        store.ReadMain(image_base_, buf.data(), buf.size());
+        store.ReadMain(image_base_, buf.data(), static_cast<uint32_t>(buf.size()));
         mem.CopyIn(kNfcRamBase, buf.data(), buf.size());
     }
 

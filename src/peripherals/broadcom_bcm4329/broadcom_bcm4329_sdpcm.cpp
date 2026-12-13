@@ -52,7 +52,8 @@ void BroadcomBcm4329Sdpcm::HostBytes(const uint8_t* data, uint32_t bytes) {
 void BroadcomBcm4329Sdpcm::HostFrameDone() {
     std::vector<uint8_t> frame;
     frame.swap(host_frame_);
-    if (frame.size() < kHeaderBytes) Unmodeled("host frame shorter than its header", frame.size());
+    if (frame.size() < kHeaderBytes)
+        Unmodeled("host frame shorter than its header", static_cast<uint32_t>(frame.size()));
     const uint32_t len   = cerf::le::U16(frame.data(), 0u);
     const uint32_t check = cerf::le::U16(frame.data(), 2u);
     if (((len ^ check) & 0xFFFFu) != 0xFFFFu) Unmodeled("host frame tag", len | (check << 16));

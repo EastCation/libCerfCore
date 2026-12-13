@@ -179,6 +179,8 @@ public:
     constexpr void operator()(const char*, T& v) { Add(v); }
     template <typename T>
     constexpr void Skip(T& v) { Add(v); }
+    template <typename T>
+    constexpr void SkipBytes(const T& v) { (void)v; bytes += sizeof(T); }
     size_t bytes = 0;
     bool   once  = true;
 private:
@@ -218,6 +220,8 @@ public:
     void operator()(const char* name, const T& v) { w_.Write(name, v); }
     template <typename T>
     void Skip(const T&) {}
+    template <typename T>
+    void SkipBytes(const T&) {}
 private:
     StateWriter& w_;
 };
@@ -229,6 +233,8 @@ public:
     void operator()(const char* name, T& v) { r_.Read(name, v); }
     template <typename T>
     void Skip(const T&) {}
+    template <typename T>
+    void SkipBytes(const T&) {}
 private:
     StateReader& r_;
 };

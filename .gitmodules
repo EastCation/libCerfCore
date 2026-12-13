@@ -1,6 +1,6 @@
 [submodule "libCerfEngine"]
 	path = libCerfEngine
-	url = https://github.com/gweslab/libCerfEngine.git
+	url = https://github.com/EastCation/libCerfEngine.git
 [submodule "sad"]
 	path = sad
 	url = https://github.com/dz333n/sad.git

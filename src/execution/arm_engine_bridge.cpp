@@ -78,14 +78,17 @@ constexpr void VisitMmuProcess(cerfengine::ArmMmuState& s, F& field) {
 template <typename F>
 constexpr void VisitMmuContext(cerfengine::ArmMmuState& s, F& field) {
     field("contextidr", s.contextidr);
-    field.Skip(s.data_tlb);
-    field.Skip(s.instruction_tlb);
+    field.SkipBytes(s.data_tlb);
+    field.SkipBytes(s.instruction_tlb);
     field.Skip(s.code_word_base);
     field.Skip(s.code_word_top);
     field.Skip(s.code_word_bitmap_bytes);
     field.Skip(s.code_page_dirty_bytes);
     field.Skip(s.code_xlat_bitmap);
     field.Skip(s.code_page_dirty);
+#if UINTPTR_MAX > 0xFFFFFFFFu
+    field.Skip(s.state_padding);
+#endif
 }
 
 template <typename F>

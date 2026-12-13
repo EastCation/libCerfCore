@@ -7,6 +7,7 @@
 #include <tlhelp32.h>
 
 #include <cstring>
+#include <cstdint>
 
 namespace cerfcore {
 
@@ -57,7 +58,13 @@ ThreadStackUsage MeasureThreadStacks() {
         if (::GetThreadContext(ht, &ctx)) {
             MEMORY_BASIC_INFORMATION mbi;
             memset(&mbi, 0, sizeof(mbi));
-            if (::VirtualQuery(reinterpret_cast<void*>(ctx.Esp), &mbi,
+            const uintptr_t stack_pointer =
+#if defined(_M_X64)
+                static_cast<uintptr_t>(ctx.Rsp);
+#else
+                static_cast<uintptr_t>(ctx.Esp);
+#endif
+            if (::VirtualQuery(reinterpret_cast<void*>(stack_pointer), &mbi,
                                sizeof(mbi))) {
                 uint8_t* alloc_base =
                     static_cast<uint8_t*>(mbi.AllocationBase);
